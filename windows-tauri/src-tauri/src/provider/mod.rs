@@ -230,7 +230,7 @@ pub fn build_stream_request(
     headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
     headers.insert(ACCEPT, HeaderValue::from_static("text/event-stream"));
 
-    let payload = if config.wire_api == RESPONSES_WIRE {
+    let mut payload = if config.wire_api == RESPONSES_WIRE {
         let effort = if skill == Skill::Translate {
             "low"
         } else {
@@ -253,6 +253,15 @@ pub fn build_stream_request(
             ]
         })
     };
+
+    // NVIDIA NIM (vLLM): tắt thinking — model reasoning xả hàng nghìn ký tự
+    // reasoning_content bị decoder bỏ qua, first-content chậm 8-17s. Chỉ gửi
+    // cho host NIM: endpoint OpenAI-compatible khác có thể từ chối tham số lạ.
+    if config.wire_api != RESPONSES_WIRE
+        && config.base_url.contains("integrate.api.nvidia.com")
+    {
+        payload["chat_template_kwargs"] = json!({ "enable_thinking": false });
+    }
 
     let body = serde_json::to_vec(&payload).map_err(|_| ProviderError::InvalidResponse)?;
     Ok(BuiltRequest {
@@ -437,5 +446,35 @@ mod tests {
         let body_explain: Value =
             serde_json::from_slice(req_explain.body.as_deref().unwrap()).unwrap();
         assert_eq!(body_explain["reasoning"]["effort"], "high");
+    }
+
+    #[test]
+    fn chat_wire_disables_thinking_on_nvidia_host_only() {
+        let snap = |base_url: &str| ApiCredentialsSnapshot {
+            configuration: ApiConfiguration {
+                base_url: base_url.to_owned(),
+                model: "minimaxai/minimax-m3.1-flash".to_owned(),
+                reasoning_effort: "high".to_owned(),
+                wire_api: CHAT_WIRE.to_owned(),
+            },
+            api_key: "key".to_owned(),
+        };
+
+        let nvidia_req = build_stream_request(
+            &snap("https://integrate.api.nvidia.com/v1"),
+            Skill::Summarize,
+            "hello",
+        )
+        .unwrap();
+        let nvidia_body: Value =
+            serde_json::from_slice(nvidia_req.body.as_deref().unwrap()).unwrap();
+        assert_eq!(nvidia_body["chat_template_kwargs"]["enable_thinking"], false);
+
+        let other_req =
+            build_stream_request(&snap("https://api.example.test/v1"), Skill::Summarize, "hello")
+                .unwrap();
+        let other_body: Value =
+            serde_json::from_slice(other_req.body.as_deref().unwrap()).unwrap();
+        assert!(other_body.get("chat_template_kwargs").is_none());
     }
 }

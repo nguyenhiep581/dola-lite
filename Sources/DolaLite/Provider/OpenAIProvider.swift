@@ -26,7 +26,7 @@ struct APIRequestBuilder {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        let body: [String: Any]
+        var body: [String: Any]
         if configuration.wireAPI == APIConfiguration.responsesWire {
             body = [
                 "model": configuration.model,
@@ -46,6 +46,13 @@ struct APIRequestBuilder {
                     ["role": "user", "content": text]
                 ]
             ]
+            // NVIDIA NIM (vLLM): tắt thinking — model reasoning (MiniMax,
+            // Lightning…) otherwise xả hàng nghìn ký tự reasoning_content
+            // bị decoder bỏ qua, nên first-content chậm 8-17s. Chỉ gửi cho
+            // host NIM: endpoint OpenAI-compatible khác có thể từ chối tham số lạ.
+            if URLComponents(string: configuration.baseURL)?.host == "integrate.api.nvidia.com" {
+                body["chat_template_kwargs"] = ["enable_thinking": false]
+            }
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         return request

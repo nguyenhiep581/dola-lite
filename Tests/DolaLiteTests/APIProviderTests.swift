@@ -48,11 +48,31 @@ import Testing
         #expect(object["model"] as? String == "fixture-model")
         #expect(object["stream"] as? Bool == true)
         #expect(object["reasoning"] == nil)
+        // Host không phải NVIDIA NIM: không gửi tham số lạ chat_template_kwargs.
+        #expect(object["chat_template_kwargs"] == nil)
         let messages = try #require(object["messages"] as? [[String: String]])
         #expect(messages.count == 2)
         #expect(messages[0]["role"] == "system")
         #expect(messages[0]["content"]?.contains(Self.roleKeyword(skill)) == true)
         #expect(messages[1] == ["role": "user", "content": "Xin chào 🌿\n世界"])
+    }
+
+    @Test func disablesThinkingOnNvidiaChatWireOnly() throws {
+        // NIM (vLLM) nhận chat_template_kwargs.enable_thinking=false — tắt
+        // reasoning giúp first-content từ 8-17s xuống ~1s (2026-12-15 bench).
+        let nvidiaConfig = APIConfiguration(baseURL: "https://integrate.api.nvidia.com/v1",
+                                            model: "minimaxai/minimax-m3.1-flash",
+                                            reasoningEffort: "high",
+                                            wireAPI: APIConfiguration.chatWire)
+        let request = try APIRequestBuilder.request(
+            snapshot: APICredentialsSnapshot(configuration: nvidiaConfig, apiKey: "fixture-key"),
+            skill: .summarize,
+            text: "fixture"
+        )
+        let body = try #require(request.httpBody)
+        let object = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        let kwargs = try #require(object["chat_template_kwargs"] as? [String: Any])
+        #expect(kwargs["enable_thinking"] as? Bool == false)
     }
 
     private static func roleKeyword(_ skill: Skill) -> String {

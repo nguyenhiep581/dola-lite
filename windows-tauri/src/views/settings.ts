@@ -18,7 +18,7 @@ export function mountSettingsView(root: HTMLElement): void {
   card.className = "form-card";
 
   const baseUrlInput = makeInput("url", "https://integrate.api.nvidia.com/v1");
-  const modelInput = makeInput("text", "nvidia/nemotron-3.5-bolt-e4b");
+  const modelInput = makeInput("text", "minimaxai/minimax-m3.1-flash");
   modelInput.setAttribute("list", "dola-model-datalist");
   const modelDataList = document.createElement("datalist");
   modelDataList.id = "dola-model-datalist";

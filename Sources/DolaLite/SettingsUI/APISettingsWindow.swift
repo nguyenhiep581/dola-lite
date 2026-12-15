@@ -226,7 +226,7 @@ final class APISettingsWindow: NSWindowController, NSWindowDelegate, NSTextField
         modelField.delegate = self
         keyField.delegate = self
         baseURLField.placeholderString = "https://integrate.api.nvidia.com/v1"
-        modelField.placeholderString = "nvidia/nemotron-3.5-bolt-e4b"
+        modelField.placeholderString = "minimaxai/minimax-m3.1-flash"
         modelField.completes = false
         modelField.numberOfVisibleItems = 12
     }

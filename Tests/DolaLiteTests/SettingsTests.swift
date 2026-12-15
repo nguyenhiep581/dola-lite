@@ -43,7 +43,7 @@ import Testing
     @Test func freshDefaultsTargetNvidiaChatWire() throws {
         let config = try APIConfiguration().validated()
         #expect(config.baseURL == "https://integrate.api.nvidia.com/v1")
-        #expect(config.model == "nvidia/nemotron-3.5-bolt-e4b")
+        #expect(config.model == "minimaxai/minimax-m3.1-flash")
         #expect(config.wireAPI == APIConfiguration.chatWire)
     }
 }

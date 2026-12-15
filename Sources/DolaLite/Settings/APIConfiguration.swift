@@ -5,7 +5,7 @@ struct APIConfiguration: Codable, Equatable, Sendable {
     static let responsesWire = "responses"
 
     var baseURL: String = "https://integrate.api.nvidia.com/v1"
-    var model: String = "nvidia/nemotron-3.5-bolt-e4b"
+    var model: String = "minimaxai/minimax-m3.1-flash"
     var reasoningEffort: String = "high"
     /// "chat" = OpenAI Chat Completions (NVIDIA NIM, api.openai.com, …);
     /// "responses" = OpenAI Responses API (Xingchi relay yêu cầu dạng này).
@@ -18,7 +18,7 @@ struct APIConfiguration: Codable, Equatable, Sendable {
     init() {}
 
     init(baseURL: String = "https://integrate.api.nvidia.com/v1",
-         model: String = "nvidia/nemotron-3.5-bolt-e4b",
+         model: String = "minimaxai/minimax-m3.1-flash",
          reasoningEffort: String = "high",
          wireAPI: String = APIConfiguration.chatWire) {
         self.baseURL = baseURL
@@ -30,7 +30,7 @@ struct APIConfiguration: Codable, Equatable, Sendable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         baseURL = try container.decodeIfPresent(String.self, forKey: .baseURL) ?? "https://integrate.api.nvidia.com/v1"
-        model = try container.decodeIfPresent(String.self, forKey: .model) ?? "nvidia/nemotron-3.5-bolt-e4b"
+        model = try container.decodeIfPresent(String.self, forKey: .model) ?? "minimaxai/minimax-m3.1-flash"
         reasoningEffort = try container.decodeIfPresent(String.self, forKey: .reasoningEffort) ?? "high"
         // Config cũ (Xingchi era) không có trường này — mặc định responses để
         // cấu hình đã lưu của relay cũ vẫn chạy đúng sau khi nâng cấp.

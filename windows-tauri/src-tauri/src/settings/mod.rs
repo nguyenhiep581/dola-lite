@@ -9,7 +9,7 @@ use url::Url;
 pub const CHAT_WIRE: &str = "chat";
 pub const RESPONSES_WIRE: &str = "responses";
 pub const DEFAULT_BASE_URL: &str = "https://integrate.api.nvidia.com/v1";
-pub const DEFAULT_MODEL: &str = "nvidia/nemotron-3.5-bolt-e4b";
+pub const DEFAULT_MODEL: &str = "minimaxai/minimax-m3.1-flash";
 pub const DEFAULT_EFFORT: &str = "high";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
