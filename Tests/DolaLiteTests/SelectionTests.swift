@@ -56,9 +56,58 @@ import Testing
     @Test func filterCountsGraphemesAndPreservesEmoji() {
         #expect(SelectionFilter.sanitize(" \n ") == nil)
         #expect(SelectionFilter.sanitize("é") == nil)
-        #expect(SelectionFilter.sanitize(" 👨‍👩‍👧‍👦🇻🇳a ", maximum: 2) == "👨‍👩‍👧‍👦🇻🇳")
+        #expect(SelectionFilter.sanitize(" 👨‍👩‍👧‍👦🇻🇳abcde ", minimum: 5, maximum: 5) == "👨‍👩‍👧‍👦🇻🇳abc")
         #expect(SelectionFilter.sanitize("  Hello\nworld  ") == "Hello\nworld")
         #expect(SelectionFilter.sanitize(String(repeating: "ộ", count: 10_001))?.count == 10_000)
+        #expect(SelectionFilter.sanitize(String(repeating: "-", count: 10_000) + "hello") == nil)
+    }
+
+    @Test func filterEnforcesSmartMinimumLettersAndCJKException() {
+        var defaultDebounce = SelectionDebouncer()
+        #expect(defaultDebounce.interval == 0.4)
+        let sample = selection("Hello")
+        #expect(defaultDebounce.observe(sample, at: 0) == nil)
+        #expect(defaultDebounce.observe(sample, at: 0.31) == nil)
+        #expect(defaultDebounce.observe(sample, at: 0.41)?.snapshot == sample)
+
+        // Rejects accidental short non-CJK brushes (< 5 characters), including NFD/ZWJ & ZWSP padding.
+        #expect(SelectionFilter.sanitize("hi") == nil)
+        #expect(SelectionFilter.sanitize("sync") == nil)
+        #expect(SelectionFilter.sanitize("C++") == nil)
+        #expect(SelectionFilter.sanitize("   abc  ") == nil)
+        #expect(SelectionFilter.sanitize("hi\u{200B}\u{200B}\u{200B}") == nil)
+        #expect(SelectionFilter.sanitize("Vie\u{0302}\u{0323}t") == nil)
+        #expect(SelectionFilter.sanitize("👨‍👩‍👧‍👦a") == nil)
+
+        // Rejects pure numbers, punctuation, symbols, and emoji regardless of length.
+        #expect(SelectionFilter.sanitize("123456") == nil)
+        #expect(SelectionFilter.sanitize("----->") == nil)
+        #expect(SelectionFilter.sanitize("()[]{}") == nil)
+        #expect(SelectionFilter.sanitize("👨‍👩‍👧‍👦🇻🇳🔥🚀✨") == nil)
+        #expect(SelectionFilter.sanitize("１２３４５") == nil)
+
+        // Accepts >= 5 chars containing at least one alphabetic letter (including mixed CJK+digits).
+        #expect(SelectionFilter.sanitize("hello") == "hello")
+        #expect(SelectionFilter.sanitize("HTTP 403") == "HTTP 403")
+        #expect(SelectionFilter.sanitize("2026年") == "2026年")
+        #expect(SelectionFilter.sanitize("1000円") == "1000円")
+        #expect(SelectionFilter.sanitize("1234あ") == "1234あ")
+
+        // CJK exception (>= 2 chars with >= 2 alphabetic letters), rejecting single CJK + non-letter & kana marks.
+        #expect(SelectionFilter.sanitize("設定 ") == "設定")
+        #expect(SelectionFilter.sanitize("確認") == "確認")
+        #expect(SelectionFilter.sanitize("안녕") == "안녕")
+        #expect(SelectionFilter.sanitize("A社") == "A社")
+        #expect(SelectionFilter.sanitize("ﾃｽﾄ") == "ﾃｽﾄ")
+        #expect(SelectionFilter.sanitize("ｱｲ") == "ｱｲ")
+        #expect(SelectionFilter.sanitize("の。") == nil)
+        #expect(SelectionFilter.sanitize("「設") == nil)
+        #expect(SelectionFilter.sanitize("1日") == nil)
+        #expect(SelectionFilter.sanitize("1設") == nil)
+        #expect(SelectionFilter.sanitize("😀設") == nil)
+        #expect(SelectionFilter.sanitize("A・B") == nil)
+        #expect(SelectionFilter.sanitize("A゛B") == nil)
+        #expect(SelectionFilter.sanitize("\u{110B}\u{1161}\u{11AB}。") == nil)
     }
 
     @Test func clearGracePreservesBriefDipAndTransientSamePIDWithoutDroppingPill() {

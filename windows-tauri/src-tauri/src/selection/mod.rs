@@ -3,8 +3,11 @@ pub mod windows_uia;
 
 use serde::Serialize;
 use std::time::{Duration, Instant};
+use unicode_segmentation::UnicodeSegmentation;
 
-pub const STABLE_FOR: Duration = Duration::from_millis(300);
+pub const STABLE_FOR: Duration = Duration::from_millis(400);
+pub const MIN_SELECTION_CHARS: usize = 5;
+pub const MIN_CJK_SELECTION_CHARS: usize = 2;
 pub const MAX_SELECTION_CHARS: usize = 10_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -262,12 +265,63 @@ pub fn union_bounds(values: &[f64]) -> Option<Bounds> {
     union_of_bounds(&clean_selection_rects(values))
 }
 
+fn is_cjk_char(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x3040..=0x309F     // Hiragana
+        | 0x30A0..=0x30FF   // Katakana
+        | 0x3100..=0x312F   // Bopomofo
+        | 0x31A0..=0x31BF   // Bopomofo Extended
+        | 0x31F0..=0x31FF   // Katakana Phonetic Extensions
+        | 0x3400..=0x4DBF   // CJK Unified Ideographs Extension A
+        | 0x4E00..=0x9FFF   // CJK Unified Ideographs
+        | 0xF900..=0xFAFF   // CJK Compatibility Ideographs
+        | 0x1100..=0x11FF   // Hangul Jamo
+        | 0x3130..=0x318F   // Hangul Compatibility Jamo
+        | 0xA960..=0xA97F   // Hangul Jamo Extended-A
+        | 0xAC00..=0xD7AF   // Hangul Syllables
+        | 0xD7B0..=0xD7FF   // Hangul Jamo Extended-B
+        | 0xFF66..=0xFF9F   // Halfwidth Katakana
+        | 0xFFA0..=0xFFDC   // Halfwidth Hangul
+        | 0x1AFF0..=0x1B16F // Kana Extended-B / Supplement / Extended-A / Small Kana
+        | 0x20000..=0x2EE5F // CJK Extensions B-F & Extension I
+        | 0x2F800..=0x2FA1F // CJK Compatibility Ideographs Supplement
+        | 0x30000..=0x323AF // CJK Extensions G-H
+    )
+}
+
 pub fn sanitize_selection(source: &str) -> Option<String> {
-    let trimmed = source.trim();
-    if trimmed.chars().count() < 2 {
+    let trimmed = source.trim_matches(|c: char| c.is_whitespace() || c == '\u{200B}' || c == '\u{FEFF}');
+    if trimmed.is_empty() {
         return None;
     }
-    Some(trimmed.chars().take(MAX_SELECTION_CHARS).collect())
+    let mut bounded = String::with_capacity(trimmed.len().min(MAX_SELECTION_CHARS * 4));
+    let mut char_count = 0usize;
+    let mut alphabetic_count = 0usize;
+    let mut has_cjk = false;
+    for grapheme in trimmed.graphemes(true).take(MAX_SELECTION_CHARS) {
+        bounded.push_str(grapheme);
+        char_count += 1;
+        let mut grapheme_has_alpha = false;
+        for ch in grapheme.chars() {
+            let is_alpha = ch.is_alphabetic();
+            if is_alpha {
+                grapheme_has_alpha = true;
+                if is_cjk_char(ch) {
+                    has_cjk = true;
+                }
+            }
+        }
+        if grapheme_has_alpha {
+            alphabetic_count += 1;
+        }
+    }
+    let meets_general = char_count >= MIN_SELECTION_CHARS && alphabetic_count >= 1;
+    let meets_cjk = has_cjk && char_count >= MIN_CJK_SELECTION_CHARS && alphabetic_count >= MIN_CJK_SELECTION_CHARS;
+    if !meets_general && !meets_cjk {
+        return None;
+    }
+    Some(bounded)
 }
 
 pub fn decode_utf16_bounded(units: &[u16], truncated_at_limit: bool) -> String {
@@ -552,11 +606,18 @@ mod tests {
                 SelectionRead::Selection(sel.clone()),
                 t0 + Duration::from_millis(300)
             ),
-            WatchAction::EmitSelection(sel)
+            WatchAction::None
+        );
+        assert_eq!(
+            tracker.observe(
+                SelectionRead::Selection(sel.clone()),
+                t0 + Duration::from_millis(400)
+            ),
+            WatchAction::EmitSelection(sel.clone())
         );
         // Focusing Dola Lite's own Result Panel must NEVER emit deselection.
         assert_eq!(
-            tracker.observe(SelectionRead::OwnProcess, t0 + Duration::from_millis(400)),
+            tracker.observe(SelectionRead::OwnProcess, t0 + Duration::from_millis(500)),
             WatchAction::None
         );
         assert_eq!(
@@ -580,8 +641,98 @@ mod tests {
                 },
                 t0 + Duration::from_millis(1300)
             ),
+            WatchAction::None
+        );
+        assert_eq!(
+            tracker.observe(
+                SelectionRead::TransientError {
+                    foreground_process_id: Some(99),
+                },
+                t0 + Duration::from_millis(1400)
+            ),
             WatchAction::EmitDeselection
         );
+
+        // Normal NoSelection deselection also requires full STABLE_FOR (400ms).
+        assert_eq!(
+            tracker.observe(SelectionRead::Selection(sel.clone()), t0 + Duration::from_millis(2000)),
+            WatchAction::None
+        );
+        assert_eq!(
+            tracker.observe(SelectionRead::Selection(sel.clone()), t0 + Duration::from_millis(2400)),
+            WatchAction::EmitSelection(sel)
+        );
+        assert_eq!(
+            tracker.observe(SelectionRead::NoSelection, t0 + Duration::from_millis(2500)),
+            WatchAction::None
+        );
+        assert_eq!(
+            tracker.observe(SelectionRead::NoSelection, t0 + Duration::from_millis(2800)),
+            WatchAction::None
+        );
+        assert_eq!(
+            tracker.observe(SelectionRead::NoSelection, t0 + Duration::from_millis(2900)),
+            WatchAction::EmitDeselection
+        );
+    }
+
+    #[test]
+    fn sanitize_selection_enforces_smart_minimum_letters_and_cjk_exception() {
+        assert_eq!(STABLE_FOR, Duration::from_millis(400));
+
+        // Rejects empty/whitespace and short (< 5) non-CJK accidental brushes, NFD/ZWJ & ZWSP padding.
+        assert_eq!(sanitize_selection(" \n "), None);
+        assert_eq!(sanitize_selection("é"), None);
+        assert_eq!(sanitize_selection("hi"), None);
+        assert_eq!(sanitize_selection("sync"), None);
+        assert_eq!(sanitize_selection("C++"), None);
+        assert_eq!(sanitize_selection("   abc  "), None);
+        assert_eq!(sanitize_selection("hi\u{200B}\u{200B}\u{200B}"), None);
+        assert_eq!(sanitize_selection("Vie\u{0302}\u{0323}t"), None);
+        assert_eq!(sanitize_selection("👨‍👩‍👧‍👦a"), None);
+
+        // Rejects pure numbers, punctuation, symbols, and emoji regardless of length.
+        assert_eq!(sanitize_selection("123456"), None);
+        assert_eq!(sanitize_selection("----->"), None);
+        assert_eq!(sanitize_selection("()[]{}"), None);
+        assert_eq!(sanitize_selection("👨‍👩‍👧‍👦🇻🇳🔥🚀✨"), None);
+        assert_eq!(sanitize_selection("１２３４５"), None);
+
+        // Accepts >= 5 chars containing at least one alphabetic letter (including mixed CJK+digits).
+        assert_eq!(sanitize_selection("hello").as_deref(), Some("hello"));
+        assert_eq!(sanitize_selection("HTTP 403").as_deref(), Some("HTTP 403"));
+        assert_eq!(sanitize_selection("2026年").as_deref(), Some("2026年"));
+        assert_eq!(sanitize_selection("1000円").as_deref(), Some("1000円"));
+        assert_eq!(sanitize_selection("1234あ").as_deref(), Some("1234あ"));
+        assert_eq!(
+            sanitize_selection("  Hello\nworld  ").as_deref(),
+            Some("Hello\nworld")
+        );
+
+        // Bounds on grapheme cluster boundaries up to MAX_SELECTION_CHARS without splitting combining marks.
+        let over_limit = "o\u{0323}".repeat(MAX_SELECTION_CHARS + 1);
+        let bounded_nfd = sanitize_selection(&over_limit).expect("bounded NFD selection");
+        assert_eq!(bounded_nfd.graphemes(true).count(), MAX_SELECTION_CHARS);
+        assert!(bounded_nfd.ends_with('\u{0323}'));
+        let truncated_to_dashes = format!("{}hello", "-".repeat(MAX_SELECTION_CHARS));
+        assert_eq!(sanitize_selection(&truncated_to_dashes), None);
+
+        // CJK exception (>= 2 chars with >= 2 alphabetic letters), rejecting single CJK + non-letter & kana marks.
+        assert_eq!(sanitize_selection("設定 ").as_deref(), Some("設定"));
+        assert_eq!(sanitize_selection("確認").as_deref(), Some("確認"));
+        assert_eq!(sanitize_selection("안녕").as_deref(), Some("안녕"));
+        assert_eq!(sanitize_selection("A社").as_deref(), Some("A社"));
+        assert_eq!(sanitize_selection("ﾃｽﾄ").as_deref(), Some("ﾃｽﾄ"));
+        assert_eq!(sanitize_selection("ｱｲ").as_deref(), Some("ｱｲ"));
+        assert_eq!(sanitize_selection("の。"), None);
+        assert_eq!(sanitize_selection("「設"), None);
+        assert_eq!(sanitize_selection("1日"), None);
+        assert_eq!(sanitize_selection("1設"), None);
+        assert_eq!(sanitize_selection("😀設"), None);
+        assert_eq!(sanitize_selection("A・B"), None);
+        assert_eq!(sanitize_selection("A゛B"), None);
+        assert_eq!(sanitize_selection("\u{110B}\u{1161}\u{11AB}"), None);
+        assert_eq!(sanitize_selection("\u{110B}\u{1161}\u{11AB}。"), None);
     }
 
     #[test]

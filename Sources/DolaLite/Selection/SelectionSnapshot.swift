@@ -38,10 +38,59 @@ enum SelectionRead: Equatable {
 }
 
 enum SelectionFilter {
-    static func sanitize(_ text: String, minimum: Int = 2, maximum: Int = 10_000) -> String? {
+    static func sanitize(_ text: String, minimum: Int = 5, cjkMinimum: Int = 2, maximum: Int = 10_000) -> String? {
+        guard minimum > 0, cjkMinimum > 0, maximum >= min(minimum, cjkMinimum) else { return nil }
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard minimum > 0, maximum >= minimum, clean.count >= minimum else { return nil }
-        return String(clean.prefix(maximum))
+        guard !clean.isEmpty else { return nil }
+        let bounded = String(clean.prefix(maximum))
+
+        var charCount = 0
+        var alphabeticCount = 0
+        var hasCJK = false
+        for character in bounded {
+            charCount += 1
+            var charHasAlpha = false
+            for scalar in character.unicodeScalars {
+                let isAlpha = scalar.properties.isAlphabetic
+                if isAlpha {
+                    charHasAlpha = true
+                    if isCJKScalar(scalar.value) { hasCJK = true }
+                }
+            }
+            if charHasAlpha { alphabeticCount += 1 }
+        }
+
+        let meetsGeneral = charCount >= minimum && alphabeticCount >= 1
+        let meetsCJKException = hasCJK && charCount >= cjkMinimum && alphabeticCount >= cjkMinimum
+        guard meetsGeneral || meetsCJKException else { return nil }
+        return bounded
+    }
+
+    private static func isCJKScalar(_ value: UInt32) -> Bool {
+        switch value {
+        case 0x3040...0x309F,  // Hiragana
+             0x30A0...0x30FF,  // Katakana
+             0x3100...0x312F,  // Bopomofo
+             0x31A0...0x31BF,  // Bopomofo Extended
+             0x31F0...0x31FF,  // Katakana Phonetic Extensions
+             0x3400...0x4DBF,  // CJK Unified Ideographs Extension A
+             0x4E00...0x9FFF,  // CJK Unified Ideographs
+             0xF900...0xFAFF,  // CJK Compatibility Ideographs
+             0x1100...0x11FF,  // Hangul Jamo
+             0x3130...0x318F,  // Hangul Compatibility Jamo
+             0xA960...0xA97F,  // Hangul Jamo Extended-A
+             0xAC00...0xD7AF,  // Hangul Syllables
+             0xD7B0...0xD7FF,  // Hangul Jamo Extended-B
+             0xFF66...0xFF9F,  // Halfwidth Katakana
+             0xFFA0...0xFFDC,  // Halfwidth Hangul
+             0x1AFF0...0x1B16F, // Kana Extended-B / Supplement / Extended-A / Small Kana
+             0x20000...0x2EE5F, // CJK Extensions B-F & Extension I
+             0x2F800...0x2FA1F, // CJK Compatibility Ideographs Supplement
+             0x30000...0x323AF: // CJK Extensions G-H
+            return true
+        default:
+            return false
+        }
     }
 }
 
@@ -56,7 +105,7 @@ struct SelectionDebouncer {
     private var changedAt: TimeInterval = 0
     private var missingSince: TimeInterval?
 
-    init(interval: TimeInterval = 0.3, clearInterval: TimeInterval = 0, transientGraceInterval: TimeInterval = 1.2) {
+    init(interval: TimeInterval = 0.4, clearInterval: TimeInterval = 0, transientGraceInterval: TimeInterval = 1.2) {
         self.interval = interval
         self.clearInterval = clearInterval
         self.transientGraceInterval = transientGraceInterval

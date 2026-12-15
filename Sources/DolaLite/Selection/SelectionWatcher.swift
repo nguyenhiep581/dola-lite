@@ -101,7 +101,7 @@ final class SelectionWatcher {
     private var debouncer: SelectionDebouncer
     private let ownPID = ProcessInfo.processInfo.processIdentifier
 
-    init(debounceInterval: TimeInterval = 0.3) {
+    init(debounceInterval: TimeInterval = 0.4) {
         debouncer = SelectionDebouncer(interval: debounceInterval, clearInterval: 0.25)
     }
 

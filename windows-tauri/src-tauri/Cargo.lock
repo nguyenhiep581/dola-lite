@@ -737,6 +737,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-autostart",
  "tokio",
+ "unicode-segmentation",
  "url",
  "uuid",
  "windows",
