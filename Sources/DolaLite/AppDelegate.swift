@@ -42,7 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.button?.image = NSImage(systemSymbolName: "character.bubble", accessibilityDescription: "Dola Lite")
         let menu = NSMenu()
         menu.delegate = self
-        menu.addItem(withTitle: "Dola Lite", action: nil, keyEquivalent: "")
+        menu.addItem(withTitle: "Dola Lite \(AppVersion.current)", action: nil, keyEquivalent: "")
         configurationItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
         menu.addItem(configurationItem)
         menu.addItem(.separator())

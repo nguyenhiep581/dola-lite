@@ -1,5 +1,12 @@
 import Foundation
 
+enum AppVersion {
+    /// Version hiển thị trong app (lấy từ Info.plist của bundle; "dev" khi chạy ngoài bundle).
+    static var current: String {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "dev"
+    }
+}
+
 enum Config {
     static let targetLanguage = "vi"
     static let selectionDebounceMs: Int = 400

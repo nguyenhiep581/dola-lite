@@ -11,6 +11,27 @@ pub const RESPONSES_WIRE: &str = "responses";
 pub const DEFAULT_BASE_URL: &str = "https://integrate.api.nvidia.com/v1";
 pub const DEFAULT_MODEL: &str = "minimaxai/minimax-m3.1-flash";
 pub const DEFAULT_EFFORT: &str = "high";
+/// Model mặc định cũ của NVIDIA NIM đã ngừng dùng: bolt-e4b bị DEGRADED
+/// (HTTP 400) còn lightning-30b-a3b reasoning-first chậm 15-17s. Khi nâng
+/// cấp, config đã lưu vẫn giữ model cũ nên tự chuyển sang default mới; model
+/// tùy chỉnh khác (hoặc endpoint khác) giữ nguyên.
+const RETIRED_NVIDIA_MODELS: &[&str] = &[
+    "nvidia/nemotron-3.5-bolt-e4b",
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
+];
+
+fn migrated_legacy_config(mut config: ApiConfiguration) -> ApiConfiguration {
+    let is_nvidia_host = Url::parse(config.base_url.trim())
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_owned))
+        .map(|host| host.eq_ignore_ascii_case("integrate.api.nvidia.com"))
+        .unwrap_or(false);
+    if is_nvidia_host && RETIRED_NVIDIA_MODELS.contains(&config.model.as_str()) {
+        config.model = DEFAULT_MODEL.to_owned();
+        config.wire_api = CHAT_WIRE.to_owned();
+    }
+    config
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApiConfiguration {
@@ -217,8 +238,13 @@ impl SettingsStore {
             .and_then(|bytes| serde_json::from_slice::<PersistedSettings>(&bytes).ok())
         {
             Some(persisted) => {
+                let mut migrated = false;
                 match persisted.configuration.validated() {
-                    Ok(valid) => self.configuration = valid,
+                    Ok(valid) => {
+                        let next = migrated_legacy_config(valid.clone());
+                        migrated = next != valid;
+                        self.configuration = next;
+                    }
                     Err(_) => {
                         self.configuration = ApiConfiguration::default();
                         self.initialization_error = Some(
@@ -235,6 +261,13 @@ impl SettingsStore {
                     {
                         self.result_size = size;
                     }
+                }
+                if migrated {
+                    let persisted = PersistedSettings {
+                        configuration: self.configuration.clone(),
+                        result_size: Some(self.result_size),
+                    };
+                    let _ = write_json_atomic(&self.file_path, &persisted);
                 }
             }
             None => {
@@ -394,6 +427,44 @@ mod tests {
             };
             assert_eq!(cfg.validated_base_url(), Err(SettingsError::InvalidBaseUrl));
         }
+    }
+
+    #[test]
+    fn legacy_nvidia_defaults_migrate_but_custom_models_do_not() {
+        let dir = std::env::temp_dir().join(format!("dola-settings-migrate-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        for legacy_model in RETIRED_NVIDIA_MODELS {
+            let legacy = ApiConfiguration {
+                base_url: "https://integrate.api.nvidia.com/v1/".to_owned(),
+                model: (*legacy_model).to_owned(),
+                reasoning_effort: "high".to_owned(),
+                wire_api: RESPONSES_WIRE.to_owned(),
+            };
+            let persisted = PersistedSettings {
+                configuration: legacy,
+                result_size: Some(PanelSize { width: 420.0, height: 300.0 }),
+            };
+            write_json_atomic(&dir.join("settings.json"), &persisted).unwrap();
+            let mut store = SettingsStore::new(dir.clone(), Box::new(MemorySecretStore::with_key("k")));
+            assert_eq!(store.configuration().model, DEFAULT_MODEL);
+            assert_eq!(store.configuration().wire_api, CHAT_WIRE);
+            assert_eq!(store.result_size(), PanelSize { width: 420.0, height: 300.0 });
+            // Persisted back: reload keeps the migrated model.
+            store = SettingsStore::new(dir.clone(), Box::new(MemorySecretStore::with_key("k")));
+            assert_eq!(store.configuration().model, DEFAULT_MODEL);
+        }
+
+        let custom = ApiConfiguration {
+            base_url: "https://integrate.api.nvidia.com/v1".to_owned(),
+            model: "qwen/qwen4-35b-a3b".to_owned(),
+            reasoning_effort: "medium".to_owned(),
+            wire_api: CHAT_WIRE.to_owned(),
+        };
+        let persisted = PersistedSettings { configuration: custom.clone(), result_size: None };
+        write_json_atomic(&dir.join("settings.json"), &persisted).unwrap();
+        let store = SettingsStore::new(dir.clone(), Box::new(MemorySecretStore::with_key("k")));
+        assert_eq!(store.configuration(), &custom);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

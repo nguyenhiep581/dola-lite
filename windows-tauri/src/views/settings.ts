@@ -82,6 +82,9 @@ export function mountSettingsView(root: HTMLElement): void {
   autostartText.textContent = "Khởi động Dola Lite cùng Windows";
   autostartLabel.append(autostartCheckbox, autostartText);
 
+  const versionLabel = document.createElement("p");
+  versionLabel.className = "footnote";
+
   const footnote = document.createElement("p");
   footnote.className = "footnote";
   footnote.textContent =
@@ -121,7 +124,7 @@ export function mountSettingsView(root: HTMLElement): void {
   saveBtn.textContent = "Lưu";
 
   footer.append(deleteBtn, testBtn, spacer, cancelBtn, saveBtn);
-  page.append(card, autostartLabel, footnote, statusBanner, divider, footer);
+  page.append(card, autostartLabel, versionLabel, footnote, statusBanner, divider, footer);
   root.replaceChildren(page);
 
   let testGeneration = 0;
@@ -153,6 +156,7 @@ export function mountSettingsView(root: HTMLElement): void {
 
   async function loadSettings(): Promise<void> {
     const vm = await invoke<SettingsViewModel>("get_settings");
+    versionLabel.textContent = `Dola Lite ${vm.app_version}`;
     baseUrlInput.value = vm.configuration.base_url;
     modelInput.value = vm.configuration.model;
     wireSelect.value = vm.configuration.wire_api;

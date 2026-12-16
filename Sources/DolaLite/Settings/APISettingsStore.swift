@@ -75,13 +75,38 @@ final class APISettingsStore {
     private(set) var configuration: APIConfiguration
     private(set) var initializationError: String?
 
+    /// Model mặc định cũ của NVIDIA NIM đã ngừng dùng: bolt-e4b bị DEGRADED
+    /// (HTTP 400) còn lightning-30b-a3b reasoning-first chậm 15-17s. Khi nâng
+    /// cấp, config đã lưu trên máy khác vẫn giữ model cũ nên tự chuyển sang
+    /// default mới; model tùy chỉnh khác (hoặc endpoint khác) giữ nguyên.
+    private static let retiredNvidiaModels: Set<String> = [
+        "nvidia/nemotron-3.5-bolt-e4b",
+        "nvidia/nemotron-3.5-lightning-30b-a3b"
+    ]
+
+    private static func migrated(_ configuration: APIConfiguration) -> APIConfiguration {
+        guard URLComponents(string: configuration.baseURL)?.host?.lowercased() == "integrate.api.nvidia.com",
+              retiredNvidiaModels.contains(configuration.model) else {
+            return configuration
+        }
+        var next = configuration
+        next.model = APIConfiguration().model
+        next.wireAPI = APIConfiguration.chatWire
+        return next
+    }
+
     init(defaults: UserDefaults = .standard,
          keyStore: (any APIKeyStore)? = nil) {
         self.defaults = defaults
         self.keyStore = keyStore ?? FileAPIKeyStore()
         if let data = defaults.data(forKey: Self.configurationDefaultsKey) {
             do {
-                configuration = try JSONDecoder().decode(APIConfiguration.self, from: data).validated()
+                let stored = try JSONDecoder().decode(APIConfiguration.self, from: data).validated()
+                let migrated = Self.migrated(stored)
+                configuration = migrated
+                if migrated != stored, let encoded = try? JSONEncoder().encode(migrated) {
+                    defaults.set(encoded, forKey: Self.configurationDefaultsKey)
+                }
             } catch {
                 configuration = APIConfiguration()
                 initializationError = APISettingsError.invalidStoredConfiguration.localizedDescription

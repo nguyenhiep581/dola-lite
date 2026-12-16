@@ -20,6 +20,7 @@ export interface SettingsViewModel {
   has_api_key: boolean;
   initialization_error: string | null;
   launch_at_login: boolean;
+  app_version: string;
 }
 
 export interface SaveSettingsPayload {

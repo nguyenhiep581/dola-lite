@@ -28,6 +28,7 @@ pub struct SettingsViewModel {
     pub has_api_key: bool,
     pub initialization_error: Option<String>,
     pub launch_at_login: bool,
+    pub app_version: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -302,6 +303,7 @@ pub fn get_settings(app: AppHandle, state: State<'_, AppState>) -> SettingsViewM
         has_api_key: settings.has_api_key(),
         initialization_error: settings.initialization_error().map(str::to_owned),
         launch_at_login,
+        app_version: env!("CARGO_PKG_VERSION").to_owned(),
     }
 }
 

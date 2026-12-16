@@ -27,7 +27,8 @@ pub fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<TrayHandles<R
     };
     let autostart_enabled = app.autolaunch().is_enabled().unwrap_or(false);
 
-    let title_item = MenuItem::with_id(app, "tray_title", "Dola Lite", false, None::<&str>)?;
+    let title_text = format!("Dola Lite {}", env!("CARGO_PKG_VERSION"));
+    let title_item = MenuItem::with_id(app, "tray_title", title_text, false, None::<&str>)?;
     let status_item = MenuItem::with_id(app, ID_STATUS, &status_text, false, None::<&str>)?;
     let sep1 = PredefinedMenuItem::separator(app)?;
     let settings_item =

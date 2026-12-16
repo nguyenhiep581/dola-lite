@@ -26,7 +26,7 @@ final class APISettingsWindow: NSWindowController, NSWindowDelegate, NSTextField
         self.launchAtLogin = launchAtLogin
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 340),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = "Cài đặt API — Dola Lite"
+        window.title = "Cài đặt API — Dola Lite \(AppVersion.current)"
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self
@@ -186,7 +186,7 @@ final class APISettingsWindow: NSWindowController, NSWindowDelegate, NSTextField
             root.addArrangedSubview(launchAtLoginCheckbox)
         }
 
-        let note = NSTextField(wrappingLabelWithString: "Dịch luôn dùng mức low để ưu tiên tốc độ. Để trống API key để giữ key đã lưu.")
+        let note = NSTextField(wrappingLabelWithString: "Dola Lite \(AppVersion.current) · Dịch luôn dùng mức low để ưu tiên tốc độ. Để trống API key để giữ key đã lưu.")
         note.font = DesignTokens.Typography.caption
         note.textColor = .tertiaryLabelColor
         root.addArrangedSubview(note)

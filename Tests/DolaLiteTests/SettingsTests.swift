@@ -142,6 +142,43 @@ import Testing
         }
     }
 
+    @Test func legacyNvidiaDefaultModelsMigrateToMiniMaxAndPersist() throws {
+        try withIsolatedDefaults { defaults in
+            for legacyModel in ["nvidia/nemotron-3.5-bolt-e4b", "nvidia/nemotron-3.5-lightning-30b-a3b"] {
+                let legacy = APIConfiguration(baseURL: "https://integrate.api.nvidia.com/v1",
+                                              model: legacyModel,
+                                              reasoningEffort: "high",
+                                              wireAPI: APIConfiguration.responsesWire)
+                defaults.set(try JSONEncoder().encode(legacy), forKey: APISettingsStore.configurationDefaultsKey)
+                let store = APISettingsStore(defaults: defaults, keyStore: MemoryAPIKeyStore())
+                #expect(store.configuration.model == "minimaxai/minimax-m3.1-flash")
+                #expect(store.configuration.wireAPI == APIConfiguration.chatWire)
+                let data = try #require(defaults.data(forKey: APISettingsStore.configurationDefaultsKey))
+                let persisted = try JSONDecoder().decode(APIConfiguration.self, from: data)
+                #expect(persisted.model == "minimaxai/minimax-m3.1-flash")
+            }
+        }
+    }
+
+    @Test func customSavedModelIsNotMigrated() throws {
+        try withIsolatedDefaults { defaults in
+            let custom = APIConfiguration(baseURL: "https://integrate.api.nvidia.com/v1",
+                                          model: "qwen/qwen4-35b-a3b",
+                                          reasoningEffort: "medium",
+                                          wireAPI: APIConfiguration.chatWire)
+            defaults.set(try JSONEncoder().encode(custom), forKey: APISettingsStore.configurationDefaultsKey)
+            let store = APISettingsStore(defaults: defaults, keyStore: MemoryAPIKeyStore())
+            #expect(store.configuration == custom)
+            let otherHost = APIConfiguration(baseURL: "https://api.example.test/v1",
+                                             model: "nvidia/nemotron-3.5-bolt-e4b",
+                                             reasoningEffort: "high",
+                                             wireAPI: APIConfiguration.chatWire)
+            defaults.set(try JSONEncoder().encode(otherHost), forKey: APISettingsStore.configurationDefaultsKey)
+            let otherStore = APISettingsStore(defaults: defaults, keyStore: MemoryAPIKeyStore())
+            #expect(otherStore.configuration == otherHost)
+        }
+    }
+
     @Test func corruptPreferencesUseDefaultsAndReportSafeError() {
         withIsolatedDefaults { defaults in
             defaults.set(Data("not-json".utf8), forKey: APISettingsStore.configurationDefaultsKey)
