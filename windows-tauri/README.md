@@ -1,4 +1,6 @@
-# Dola Lite for Windows (Rust + Tauri 2)
+# Dola Lite for Windows (Rust + Tauri 2) — DEPRECATED
+
+> **Deprecated:** the Windows app now lives in [`windows-gpui/`](../windows-gpui/README.md) (pure Rust + GPUI, no Tauri/WebView). This Tauri build is kept in-tree only until a follow-up PR removes it; do not add features here.
 
 Independent Windows 10/11 x64 desktop edition built with Rust, Tauri 2, TypeScript, and Windows UI Automation. The macOS Swift/AppKit app at the repository root remains completely separate.
 
